@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public-safe user profile without PII linking a user to their family workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "familyId", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly isolated PII document for an individual user.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "FamilyWorkspace": {
+      "title": "FamilyWorkspace",
+      "description": "Shared family workspace root document.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "Lookup index mapping shareable invite code to family workspace.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "familyName", "ownerId", "createdAt"]
+    },
+    "FamilyProfile": {
+      "title": "FamilyProfile",
+      "description": "Household roster member profile synced across signed-in devices.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["Parent", "Child", "Guardian", "Member"] },
+        "colorHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "birthYear": { "type": "number" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "colorHex", "birthYear", "authorId", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Member membership record inside a family workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "parent", "member"] },
+        "inviteCode": { "type": "string", "maxLength": 24 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "inviteCode", "joinedAt"]
+    },
+    "FamilyEvent": {
+      "title": "FamilyEvent",
+      "description": "Shared calendar event or family activity with reminder and Google Calendar link.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "startIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "endIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "allDay": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["family", "school", "vacation", "medical", "bill", "errand"] },
+        "memberNames": { "type": "array", "description": "Up to 10 assigned family member names" },
+        "reminderMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled"] },
+        "googleEventId": { "type": "string", "maxLength": 160 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "startIso", "endIso", "allDay", "category", "memberNames", "reminderMinutes", "status", "googleEventId", "authorId", "createdAt", "updatedAt"]
+    },
+    "ScrapbookAlbum": {
+      "title": "ScrapbookAlbum",
+      "description": "Digital family scrapbook album created from completed activities or vacations.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "location": { "type": "string", "maxLength": 120 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "eventDate", "location", "coverUrl", "summary", "eventId", "authorId", "createdAt", "updatedAt"]
+    },
+    "ScrapbookItem": {
+      "title": "ScrapbookItem",
+      "description": "Photo or video memory item inside a family scrapbook album.",
+      "type": "object",
+      "properties": {
+        "mediaType": { "type": "string", "enum": ["photo", "video"] },
+        "url": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "caption": { "type": "string", "maxLength": 240 },
+        "takenAt": { "type": "string", "maxLength": 40 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaType", "url", "caption", "takenAt", "authorName", "authorId", "createdAt"]
+    },
+    "FamilyMessage": {
+      "title": "FamilyMessage",
+      "description": "Real-time family chat message in a shared channel.",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["general", "weekends", "errands"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attachmentLabel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "body", "authorName", "authorId", "attachmentLabel", "createdAt"]
+    },
+    "FamilyBill": {
+      "title": "FamilyBill",
+      "description": "Recurring utility or subscription bill with previous billing comparison.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["utility", "subscription", "housing", "insurance", "school"] },
+        "amountCents": { "type": "number" },
+        "previousAmountCents": { "type": "number" },
+        "dueDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "cadence": { "type": "string", "enum": ["monthly", "quarterly", "annual"] },
+        "status": { "type": "string", "enum": ["pending", "paid", "overdue"] },
+        "reminderDaysBefore": { "type": "number" },
+        "autoPay": { "type": "boolean" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "provider", "category", "amountCents", "previousAmountCents", "dueDate", "cadence", "status", "reminderDaysBefore", "autoPay", "authorId", "createdAt", "updatedAt"]
+    },
+    "MedicalRecord": {
+      "title": "MedicalRecord",
+      "description": "Family medical checkup, lab result, prescription, or child vaccination record with optional client-side AES-GCM encryption.",
+      "type": "object",
+      "properties": {
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "memberGroup": { "type": "string", "enum": ["parent", "child"] },
+        "recordType": { "type": "string", "enum": ["checkup", "lab", "prescription", "vaccination"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "provider": { "type": "string", "maxLength": 120 },
+        "recordDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "followUpDate": { "type": "string", "maxLength": 32 },
+        "encryptedPayload": { "type": "string", "maxLength": 4000 },
+        "isEncrypted": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["scheduled", "completed"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberName", "memberGroup", "recordType", "title", "provider", "recordDate", "followUpDate", "encryptedPayload", "isEncrypted", "status", "authorId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Non-PII user workspace linkage"
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly private user PII"
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyWorkspace" },
+      "description": "Shared family workspace metadata"
+    },
+    "/familyInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/FamilyInvite" },
+      "description": "Invite-code lookup records for verified members joining a family"
+    },
+    "/families/{familyId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Authorized members of the family workspace"
+    },
+    "/families/{familyId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/FamilyProfile" },
+      "description": "Synced household member profiles"
+    },
+    "/families/{familyId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/FamilyEvent" },
+      "description": "Family calendar events and reminders"
+    },
+    "/families/{familyId}/scrapbooks/{albumId}": {
+      "schema": { "$ref": "#/entities/ScrapbookAlbum" },
+      "description": "Post-activity digital scrapbook albums"
+    },
+    "/families/{familyId}/scrapbooks/{albumId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ScrapbookItem" },
+      "description": "Photos and videos inside a scrapbook album"
+    },
+    "/families/{familyId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FamilyMessage" },
+      "description": "Family messaging channels"
+    },
+    "/families/{familyId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/FamilyBill" },
+      "description": "Recurring bills and billing comparison history"
+    },
+    "/families/{familyId}/medical/{recordId}": {
+      "schema": { "$ref": "#/entities/MedicalRecord" },
+      "description": "Encrypted medical checkups, labs, prescriptions, and child vaccinations"
+    }
+  }
+}
