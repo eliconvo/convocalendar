@@ -75,7 +75,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
   const [dosageOrLot, setDosageOrLot] = useState('');
   const [findings, setFindings] = useState('');
   const [notes, setNotes] = useState('');
-  const [encryptOnSave, setEncryptOnSave] = useState(defaultEncryptOnSave);
+const encryptOnSave=true
   const [formError, setFormError] = useState<string | null>(null);
 
   const resolvedMemberName = members.some((m) => m.name === memberName)
@@ -88,9 +88,6 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
     }
   }, [members, selectedMember]);
 
-  useEffect(() => {
-    setEncryptOnSave(defaultEncryptOnSave);
-  }, [defaultEncryptOnSave]);
 
   useEffect(() => {
     if (!showAddModal) return;
@@ -151,7 +148,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
 
   const handleEncryptAllRecords = async () => {
     const pass = vaultPassphrase.trim();
-    if (pass.length < 4) {
+    if (pass.length < 12) {
       setVaultError('Enter a passphrase with at least 4 characters before encrypting records.');
       return;
     }
@@ -209,7 +206,6 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
     setDosageOrLot('');
     setFindings('');
     setNotes('');
-    setEncryptOnSave(defaultEncryptOnSave);
     setFormError(null);
     setShowAddModal(true);
   };
@@ -225,7 +221,6 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
     setDosageOrLot(resolved?.dosageOrLot ?? '');
     setFindings(resolved?.findings ?? '');
     setNotes(resolved?.notes ?? '');
-    setEncryptOnSave(rec.isEncrypted || isCiphertextPayload(rec.encryptedPayload));
     setFormError(null);
     setShowAddModal(true);
   };
@@ -253,13 +248,13 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
 
     if (encryptOnSave) {
       const pass = vaultPassphrase.trim();
-      if (pass.length < 4) {
+      if (pass.length < 12) {
         setFormError(
-          'Set a vault passphrase (4+ chars) in the security bar or disable encryption for this entry.',
+          'Set a vault passphrase (12+ chars) in the security bar.',
         );
         return;
       }
-      if (encryptedCount > 0 && !vaultUnlocked && !editingRecord) {
+      if (encryptedCount > 0 && !vaultUnlocked) {
         setFormError('Unlock the vault first so new encrypted records match your family passphrase.');
         return;
       }
@@ -279,7 +274,6 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
         followUpDate,
         encryptedPayload,
         isEncrypted,
-        decryptedDetails: details,
       };
       onEditRecord(updatedRec);
       if (isEncrypted) {
@@ -298,7 +292,6 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
         isEncrypted,
         status:
           followUpDate >= todayKey && recordDate >= todayKey ? 'scheduled' : 'completed',
-        decryptedDetails: details,
       });
     }
 
@@ -357,7 +350,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
           </p>
           {encryptedCount === 0 && !vaultError ? (
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Enter any 4+ character family passphrase to lock and encrypt your records locally.
+              Enter any 12+ character family passphrase to lock and encrypt your records locally.
             </p>
           ) : null}
           {vaultError ? (
@@ -841,7 +834,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
                 id="med-encrypt-check"
                 type="checkbox"
                 checked={encryptOnSave}
-                onChange={(e) => setEncryptOnSave(e.target.checked)}
+disabled
                 className="w-4 h-4 rounded border-slate-300 dark:border-slate-700"
               />
               <label
