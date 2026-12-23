@@ -384,7 +384,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                   </div>
                 </div>
               );
-            })}
+            })
             )}
           </div>
         </section>

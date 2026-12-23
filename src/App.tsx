@@ -438,6 +438,7 @@ function ConvoCalendarApp() {
       authorId: user?.uid || 'demo-owner',
     };
     setEvents((prev) => [...prev, newEvent]);
+    setSelectedDate(newEvent.startIso.slice(0, 10));
     if (user && familyId) {
       await saveFamilyEvent(familyId, user.uid, newEvent);
     }
@@ -454,16 +455,6 @@ function ConvoCalendarApp() {
       for (const ev of created) {
         await saveFamilyEvent(familyId, user.uid, ev);
       }
-    }
-  };
-      ...input,
-      id: makeId('ev'),
-      authorId: user?.uid || 'demo-owner',
-    };
-    setEvents((prev) => [...prev, newEvent]);
-    setSelectedDate(newEvent.startIso.slice(0, 10));
-    if (user && familyId) {
-      await saveFamilyEvent(familyId, user.uid, newEvent);
     }
   };
 
