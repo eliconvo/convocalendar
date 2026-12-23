@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { User } from 'firebase/auth';
+import type {User} from '../services/household'
 import {
   Bell,
   Calendar,
@@ -42,14 +42,8 @@ interface SettingsViewProps {
   onEditMember: (member: FamilyPerson) => void;
   onDeleteMember: (memberId: string) => void;
   user: User | null;
-  hasGoogleToken: boolean;
-  isSyncingGoogle: boolean;
-  googleSyncStatus: string;
-  onGoogleSignIn: () => void;
   onSignOut: () => void;
-  onRequestGoogleSyncPull: () => void;
   workspaceInfo?: FamilyWorkspaceInfo | null;
-  onJoinFamilyByInviteCode?: (code: string) => Promise<void>;
   onRegenerateInviteCode?: () => Promise<void>;
 }
 
@@ -142,14 +136,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onEditMember,
   onDeleteMember,
   user,
-  hasGoogleToken,
-  isSyncingGoogle,
-  googleSyncStatus,
-  onGoogleSignIn,
   onSignOut,
-  onRequestGoogleSyncPull,
   workspaceInfo = null,
-  onJoinFamilyByInviteCode,
   onRegenerateInviteCode,
 }) => {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -597,33 +585,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
             <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Privacy, Encryption &amp; Sync
+              Privacy
             </h2>
           </div>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            <ToggleRow
-              id="toggle-auto-encrypt"
-              label="Encrypt New Health Records by Default"
-              description="Pre-select client-side AES-256-GCM encryption when adding checkups or labs."
-              checked={preferences.autoEncryptMedicalRecords}
-              onToggle={() =>
-                onUpdatePreferences({
-                  autoEncryptMedicalRecords: !preferences.autoEncryptMedicalRecords,
-                })
-              }
-            />
-            <ToggleRow
-              id="toggle-auto-gcal"
-              label="Auto-Sync Google Calendar Events"
-              description="Allow periodic Google Calendar import when a Google account is linked."
-              checked={preferences.autoSyncGoogleCalendar}
-              onToggle={() =>
-                onUpdatePreferences({
-                  autoSyncGoogleCalendar: !preferences.autoSyncGoogleCalendar,
-                })
-              }
-            />
+<p>Health notes require a vault passphrase. Appointment titles and dates remain visible to the owner.</p>
           </div>
 
           <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
@@ -635,14 +602,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Workspace: <strong className="text-slate-800 dark:text-slate-200">{workspaceInfo.name}</strong>
+                      Workspace: <strong className="text-slate-800 dark:text-slate-200">{workspaceInfo.familyName}</strong>
                     </p>
-                    <p className="text-sm font-mono font-bold tracking-wider text-teal-700 dark:text-teal-400 mt-0.5">
+                    <p className="text-sm font-mono font-bold break-all tracking-wider text-teal-700 dark:text-teal-400 mt-0.5">
                       {workspaceInfo.inviteCode}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
+{workspaceInfo.inviteCode && <button
                       type="button"
                       onClick={() => {
                         void navigator.clipboard?.writeText(workspaceInfo.inviteCode);
@@ -652,7 +619,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       {copiedInvite ? 'Copied!' : 'Copy Code'}
-                    </button>
+</button>}
                     {workspaceInfo.isOwner && onRegenerateInviteCode ? (
                       <button
                         type="button"
@@ -671,47 +638,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
                       >
-                        Rotate Code
+                        New one-use invite (24h)
                       </button>
                     ) : null}
                   </div>
                 </div>
-
-                {onJoinFamilyByInviteCode ? (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!inviteCodeInput.trim()) return;
-                      setInviteBusy(true);
-                      setInviteFeedback('');
-                      try {
-                        await onJoinFamilyByInviteCode(inviteCodeInput);
-                        setInviteFeedback('Joined family workspace!');
-                        setInviteCodeInput('');
-                      } catch (err) {
-                        setInviteFeedback(err instanceof Error ? err.message : 'Could not join workspace.');
-                      } finally {
-                        setInviteBusy(false);
-                      }
-                    }}
-                    className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/80"
-                  >
-                    <input
-                      type="text"
-                      value={inviteCodeInput}
-                      onChange={(e) => setInviteCodeInput(e.target.value)}
-                      placeholder="Enter partner invite code (e.g. HL8K2A9)"
-                      className="flex-1 min-w-[180px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-                    />
-                    <button
-                      type="submit"
-                      disabled={inviteBusy || inviteCodeInput.trim().length < 6}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
-                    >
-                      Join Family
-                    </button>
-                  </form>
-                ) : null}
 
                 {inviteFeedback ? (
                   <p className="text-xs text-teal-700 dark:text-teal-400 font-medium">
@@ -721,7 +652,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sign in with Google above to generate a shareable household invite code or join an existing family workspace.
               </p>
             )}
           </div>
@@ -731,25 +661,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {user
                 ? `Connected account: ${user.email || user.displayName}`
                 : 'Currently in Local Family Workspace mode.'}
-              {googleSyncStatus ? (
-                <p className="text-teal-700 dark:text-teal-400 mt-1 font-medium">
-                  {googleSyncStatus}
-                </p>
-              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onRequestGoogleSyncPull}
-                disabled={isSyncingGoogle}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingGoogle ? 'animate-spin' : ''}`} />
-                <span>{hasGoogleToken ? 'Sync Google Calendar' : 'Connect Google Calendar'}</span>
-              </button>
-
-              {user ? (
                 <button
                   type="button"
                   onClick={onSignOut}
@@ -758,15 +672,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onGoogleSignIn}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 cursor-pointer"
-                >
-                  <span>Sign in with Google</span>
-                </button>
-              )}
 
               <button
                 type="button"
