@@ -1,3 +1,4 @@
+import CalendarFiles from './CalendarFiles'
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
@@ -36,11 +37,7 @@ interface CalendarViewProps {
   onMarkCompleted: (event: FamilyEvent) => void;
   onDeleteEvent: (eventId: string) => void;
   onCreateScrapbookFromEvent: (event: FamilyEvent) => void;
-  onRequestGoogleSyncPull: () => void;
-  onRequestGoogleSyncPush: (event: FamilyEvent) => void;
-  hasGoogleToken: boolean;
-  isSyncingGoogle: boolean;
-  googleSyncStatus: string;
+household:string; uid:string;
   weekStartsOn?: WeekStartDay;
   timeFormat?: TimeFormatPreference;
   defaultReminderMinutes?: number;
@@ -70,11 +67,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onMarkCompleted,
   onDeleteEvent,
   onCreateScrapbookFromEvent,
-  onRequestGoogleSyncPull,
-  onRequestGoogleSyncPush,
-  hasGoogleToken,
-  isSyncingGoogle,
-  googleSyncStatus,
+household,uid,
   weekStartsOn = 'sunday',
   timeFormat = '24h',
   defaultReminderMinutes = 60,
@@ -320,7 +313,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Toolbar: Member filter + Search + View Switch + Google Calendar Sync + Primary CTA */}
+      {/* Toolbar: Member filter + Search + View Switch + File import + Primary CTA */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div
@@ -363,20 +356,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {googleSyncStatus ? (
-              <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-                {googleSyncStatus}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={onRequestGoogleSyncPull}
-              disabled={isSyncingGoogle}
-              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingGoogle ? 'animate-spin' : ''}`} />
-              <span>{hasGoogleToken ? 'Import Google Calendar' : 'Sync Google Calendar'}</span>
-            </button>
+<CalendarFiles {...{household,uid,events,members}}/>
             <button
               type="button"
               onClick={openModalForSelectedDate}
@@ -753,7 +733,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="text-teal-700 dark:text-teal-400 font-medium">
-                            Synced to Google
+                            Imported
                           </span>
                         </>
                       ) : null}
@@ -779,14 +759,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <span>Create Scrapbook</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => onRequestGoogleSyncPush(ev)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Push to Google</span>
-                      </button>
                     </div>
                   </li>
                 ))}
