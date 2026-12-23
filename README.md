@@ -1,35 +1,30 @@
-# ConvoCalendar
+# ConvoCalendar · Supabase preview
 
-ConvoCalendar gives a household one place to plan events, track bills and medical appointments, and share messages and scrapbook entries.
+A shared calendar with email sign-in. Google Calendar is an optional file source. The app does not request Google OAuth access or write to Google Calendar.
 
-## Start a family workspace
+**Development branch.** Use a disposable project and synthetic records until the permission checks below pass. Keep production on main. Existing Firebase data and accounts do not migrate automatically.
 
-Use **Load Sample Family** to explore the calendar with example data. For a shared workspace, sign in with Google and create a family or join one with an invite code. Check for **Cloud Sync Active** before relying on updates across devices.
+## Set up a preview
 
-## Run locally
+1. Create a separate Supabase project. Run [001_households.sql](supabase/migrations/001_households.sql) once in its SQL editor. This creates household tables, access policies, invitation functions and a private media bucket.
+2. Enable email and password authentication, require email confirmation and configure mail delivery. Add the exact preview origin and http://localhost:3000 to the allowed redirects. Set a strong minimum password policy in Auth.
+3. Copy .env.example to .env.local. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY from the project. Never place a secret or service role key in a browser build.
+4. With Node 22.12+ run `npm install`, `npm run lint`, `npm test`, `npm run build` and `npm run dev`. For Vercel use the same two variables scoped to the preview branch, the Vite preset and dist output.
+5. Create an account and choose **Create my household**. Add profiles in Settings. Generate a one-use invitation there and send it privately. A second account must enter the code before creating a household. Codes expire after 24 hours. Each account belongs to one household.
 
-Install Node.js and npm, then clone the repository.
+## Bring in Google Calendar events
 
-```sh
-git clone https://github.com/eliconvo/convocalendar.git
-cd convocalendar
-npm install
-npm run dev
-```
+Export from Google Calendar on desktop. Choose **Import / export** in ConvoCalendar, select the ICS or ZIP file, choose dates, then preview. Check times, select entries and assign a category and participant before importing. All household members can read and edit all calendar events, including their descriptions and locations. Assignment and category do not restrict access.
 
-Open http://localhost:3000. The React app uses Vite and TypeScript. Google sign-in and shared family data depend on Firebase.
+The preview expands recurring events within the selected range using the importing device's local time. Use the same time zone across devices. Files are capped at 5 MB, with 8 MB of calendar data in ZIPs and 2,000 occurrences per import. Repeated source IDs are skipped. Changes in Google do not update existing entries. Undo removes the latest household batch including subsequent edits. ICS export includes calendar events only.
 
-## Configure a separate Firebase project
+## Verify before real use
 
-1. Register a web app in Firebase, enable Google sign-in in Authentication and create a Cloud Firestore database.
-2. Update `firebase-applet-config.json` with the web app configuration and the correct database ID. See `src/services/firebaseClient.ts` for how the app loads it.
-3. Review and publish `firestore.rules` to the intended database. Test access with sample data before adding personal records.
-4. Add your local and deployed hostnames to the authorized domains in Firebase Authentication.
+- Test sign-up, recovery, sign-out and reloading on two devices. The app refreshes on focus, after writes and approximately every minute while visible.
+- Use two households. Verify direct API reads and writes across households fail, including private media. Reuse an invitation and confirm rejection. The embedded PostgreSQL tests simulate Auth and Storage and do not replace live access checks.
+- Only owners can access bills and medical records. Clinical details use the existing browser vault. Save its passphrase separately. Titles, dates and providers are visible to the database operator. This is not end-to-end encryption of the household.
+- Profiles are labels. Invited accounts can edit shared records. Member removal currently requires an administrator to delete the corresponding non-owner membership in Supabase. Previously issued media links can last up to ten minutes.
+- Check recurring exceptions, all-day spans, time zones, duplicate detection, undo and export with sample files.
+- Before any cutover, plan and test database and media backups, restore, account mapping, migration and rollback. Do not delete the Firebase project.
 
-## Build and deploy
-
-Run `npm run lint` to check TypeScript, then `npm run build` and `npm run preview` to inspect the production build.
-
-For Vercel, select **Vite**, use the repository root, build with `npm run build` and publish `dist`. After deployment, sign in on the deployed domain and verify that a test event appears for another member of the same family.
-
-If Google sign-in fails, check the authorized domain and sign-in provider. If sign-in works but shared events are missing, check the family membership, Firestore database ID and deployed rules.
+Advanced roles, MFA controls, offline mode, push notifications and automatic migration are outside this preview.
