@@ -1,9 +1,22 @@
+import { getStoredThemePreference } from './theme';
 import { FamilyPerson } from '../types/family';
 
 export type WeekStartDay = 'sunday' | 'monday';
 export type TimeFormatPreference = '12h' | '24h';
 
+export const CURRENCIES = {
+  PHP: 'Philippine peso', USD: 'US dollar', JPY: 'Japanese yen', EUR: 'Euro',
+  GBP: 'British pound', SGD: 'Singapore dollar', AUD: 'Australian dollar',
+  CAD: 'Canadian dollar', CNY: 'Chinese yuan', HKD: 'Hong Kong dollar',
+  INR: 'Indian rupee', IDR: 'Indonesian rupiah', KRW: 'South Korean won',
+  MYR: 'Malaysian ringgit', NZD: 'New Zealand dollar', THB: 'Thai baht',
+  VND: 'Vietnamese dong', AED: 'UAE dirham', SAR: 'Saudi riyal',
+} as const;
+export type Currency = keyof typeof CURRENCIES;
+
 export interface UserPreferences {
+  currency: Currency;
+  theme: 'system' | 'light' | 'dark';
   householdName: string;
   weekStartsOn: WeekStartDay;
   timeFormat: TimeFormatPreference;
@@ -31,7 +44,9 @@ export const MEMBER_COLOR_PALETTE: { label: string; hex: string }[] = [
 ];
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  householdName: 'Garcia-Lin Household',
+  currency: 'PHP',
+  theme: 'system',
+  householdName: 'My household',
   weekStartsOn: 'sunday',
   timeFormat: '24h',
   defaultReminderMinutes: 60,
@@ -62,6 +77,9 @@ export function sanitizePreferences(raw: Partial<UserPreferences> | null | undef
 
   return {
     householdName,
+    currency: raw.currency && Object.hasOwn(CURRENCIES, raw.currency)
+      ? raw.currency : DEFAULT_PREFERENCES.currency,
+    theme: raw.theme === 'dark' || raw.theme === 'light' ? raw.theme : 'system',
     weekStartsOn,
     timeFormat,
     defaultReminderMinutes,
@@ -93,20 +111,17 @@ export function getStoredPreferences(): UserPreferences {
   if (typeof window === 'undefined') return { ...DEFAULT_PREFERENCES };
   try {
     const raw = window.localStorage.getItem(PREFERENCES_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PREFERENCES };
-    return sanitizePreferences(JSON.parse(raw) as Partial<UserPreferences>);
+    const theme = getStoredThemePreference();
+    if (!raw) return { ...DEFAULT_PREFERENCES, theme };
+    // Earlier versions displayed every bill in USD.
+    return sanitizePreferences({ currency: 'USD', theme, ...JSON.parse(raw) });
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
 }
 
 export function savePreferences(prefs: UserPreferences): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // Ignore restricted storage errors
-  }
+  window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(prefs));
 }
 
 export function getStoredMembers(fallback: FamilyPerson[]): FamilyPerson[] {

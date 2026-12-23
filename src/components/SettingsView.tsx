@@ -21,6 +21,8 @@ import { FamilyPerson, FamilyRole, FamilyWorkspaceInfo } from '../types/family';
 import { validateMemberInput } from '../utils/familyLogic';
 import { EffectiveTheme, ThemePreference } from '../utils/theme';
 import {
+  CURRENCIES,
+  Currency,
   MEMBER_COLOR_PALETTE,
   TimeFormatPreference,
   UserPreferences,
@@ -28,6 +30,10 @@ import {
 } from '../utils/preferences';
 
 interface SettingsViewProps {
+  dirty: boolean;
+  onSave: () => void;
+  onDiscard: () => void;
+  saveNotice: string;
   themePreference: ThemePreference;
   effectiveTheme: EffectiveTheme;
   systemPrefersDark: boolean;
@@ -122,6 +128,7 @@ const ToggleRow: React.FC<ToggleRowProps> = ({
 );
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  dirty, onSave, onDiscard, saveNotice,
   themePreference,
   effectiveTheme,
   systemPrefersDark,
@@ -153,17 +160,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [memberBirthYear, setMemberBirthYear] = useState('');
   const [memberError, setMemberError] = useState<string | null>(null);
 
+  const [originalMember, setOriginalMember] = useState('');
+  const memberDirty = memberModalOpen &&
+    JSON.stringify([memberName, memberRole, memberColorHex, memberBirthYear]) !== originalMember;
+  const closeMember = React.useCallback(() => {
+    if (memberDirty && !window.confirm('Discard unsaved member changes?')) return;
+    setMemberModalOpen(false);
+    setEditingMember(null);
+  }, [memberDirty]);
+
+  useEffect(() => {
+    if (!memberDirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [memberDirty]);
+
   useEffect(() => {
     if (!memberModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMemberModalOpen(false);
-        setEditingMember(null);
+        closeMember();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [memberModalOpen]);
+  }, [memberModalOpen, closeMember]);
 
   const openAddMemberModal = () => {
     const usedColors = new Set(members.map((m) => m.colorHex.toLowerCase()));
@@ -171,6 +193,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       MEMBER_COLOR_PALETTE.find((c) => !usedColors.has(c.hex.toLowerCase()))?.hex ||
       MEMBER_COLOR_PALETTE[members.length % MEMBER_COLOR_PALETTE.length].hex;
     setEditingMember(null);
+    setOriginalMember(JSON.stringify(['', 'Member', nextColor, '']));
     setMemberName('');
     setMemberRole('Member');
     setMemberColorHex(nextColor);
@@ -180,6 +203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const openEditMemberModal = (member: FamilyPerson) => {
+    setOriginalMember(JSON.stringify([member.name, member.role, member.colorHex, member.birthYear ? String(member.birthYear) : '']));
     setEditingMember(member);
     setMemberName(member.name);
     setMemberRole(member.role);
@@ -238,11 +262,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleReset = () => {
     onResetPreferences();
-    setStatusNotice('Preferences and theme restored to system defaults.');
+    setStatusNotice(null);
   };
 
   return (
     <div className="space-y-6 max-w-5xl">
+      <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
+        <span role="status" className="flex-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+          {saveNotice || (dirty ? 'Unsaved changes' : 'Settings for this device')}
+        </span>
+        {dirty && <button type="button" className="px-2 py-2 text-sm hover:underline" onClick={onDiscard}>
+          Discard
+        </button>}
+        <button type="button" disabled={!dirty} onClick={onSave}
+          className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed">
+          Save settings
+        </button>
+      </div>
       {statusNotice ? (
         <div
           role="status"
@@ -451,6 +487,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="settings-currency" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Currency
+              </label>
+              <select id="settings-currency" value={preferences.currency}
+                onChange={e => onUpdatePreferences({ currency: e.target.value as Currency })}
+                className="w-full px-3 py-2 min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600">
+                {Object.entries(CURRENCIES).map(([code, name]) => (
+                  <option key={code} value={code}>{code} — {name}</option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Applies to bills, reminders and CSV exports on this device. Amounts stay the same. No exchange rate is applied.
+              </p>
+            </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="settings-week-start"
@@ -707,10 +758,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setMemberModalOpen(false);
-                  setEditingMember(null);
-                }}
+                onClick={closeMember}
                 aria-label="Close member dialog"
                 className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -836,10 +884,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setMemberModalOpen(false);
-                  setEditingMember(null);
-                }}
+                onClick={closeMember}
                 className="px-4 py-2 min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel

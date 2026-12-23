@@ -1,3 +1,4 @@
+import type { Currency } from './preferences';
 import {
   BLUEPRINT_LIMITS,
   FamilyBill,
@@ -29,19 +30,18 @@ export interface CalendarDayCell {
   inCurrentMonth: boolean;
 }
 
-export function formatCurrencyCents(cents: number): string {
-  const dollars = cents / 100;
+export function formatCurrencyCents(cents: number, currency: Currency = 'USD'): string {
   return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
+    style: 'currency', currency,
+    // Keep any pre-existing fractional amount visible even for whole-unit currencies.
     maximumFractionDigits: 2,
-  }).format(dollars);
+  }).format(cents / 100);
 }
 
 export function computeBillComparison(
   amountCents: number,
   previousAmountCents: number,
+  currency: Currency = 'USD',
 ): BillComparisonResult {
   const deltaCents = amountCents - previousAmountCents;
   if (previousAmountCents <= 0) {
@@ -49,7 +49,7 @@ export function computeBillComparison(
       deltaCents,
       percentChange: amountCents > 0 ? 100 : 0,
       direction: amountCents > 0 ? 'up' : 'flat',
-      formattedDelta: amountCents > 0 ? `+${formatCurrencyCents(amountCents)}` : '$0.00',
+      formattedDelta: amountCents > 0 ? `+${formatCurrencyCents(amountCents, currency)}` : formatCurrencyCents(0, currency),
     };
   }
   const rawPct = (deltaCents / previousAmountCents) * 100;
@@ -57,7 +57,7 @@ export function computeBillComparison(
   const direction: 'up' | 'down' | 'flat' =
     deltaCents > 0 ? 'up' : deltaCents < 0 ? 'down' : 'flat';
   const sign = deltaCents > 0 ? '+' : deltaCents < 0 ? '-' : '';
-  const absFormatted = formatCurrencyCents(Math.abs(deltaCents));
+  const absFormatted = formatCurrencyCents(Math.abs(deltaCents), currency);
   return {
     deltaCents,
     percentChange,
@@ -192,6 +192,7 @@ export function getUnifiedReminders(
   medical: MedicalRecord[],
   referenceDateIso: string,
   options?: {
+    currency?: Currency;
     includeEvents?: boolean;
     includeBills?: boolean;
     includeMedical?: boolean;
@@ -226,7 +227,7 @@ export function getUnifiedReminders(
       reminders.push({
         id: `rem-bill-${bill.id}`,
         source: 'bill',
-        title: `${bill.title} (${formatCurrencyCents(bill.amountCents)})`,
+        title: `${bill.title} (${formatCurrencyCents(bill.amountCents, options?.currency)})`,
         dueLabel: `Due ${bill.dueDate}`,
         urgency: bill.status === 'overdue' ? 'overdue' : bill.dueDate <= refDay ? 'overdue' : 'soon',
         targetSection: 'bills',
@@ -348,8 +349,8 @@ export function validateMemberInput(input: {
   return null;
 }
 
-export function billsToCsv(bills: FamilyBill[]): string {
-  const header = 'Title,Provider,Category,Due Date,Cadence,Current ($),Previous ($),Delta (%),Status,Auto-Pay';
+export function billsToCsv(bills: FamilyBill[], currency: Currency = 'USD'): string {
+  const header = `Title,Provider,Category,Due Date,Cadence,Current (${currency}),Previous (${currency}),Delta (%),Status,Auto-Pay`;
   const rows = bills.map((b) => {
     const comp = computeBillComparison(b.amountCents, b.previousAmountCents);
     const escape = (val: string) => `"${val.replace(/"/g, '""')}"`;

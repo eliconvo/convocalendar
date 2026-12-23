@@ -54,14 +54,13 @@ import {
 import { addDateCadence, getTodayDateKey, getUnifiedReminders } from './utils/familyLogic';
 import {
   applyThemeToDocument,
-  getStoredThemePreference,
   resolveEffectiveTheme,
   saveThemePreference,
-  ThemePreference,
 } from './utils/theme';
 import {
   DEFAULT_PREFERENCES,
   getStoredPreferences,
+  sanitizePreferences,
   savePreferences,
   UserPreferences,
 } from './utils/preferences';
@@ -107,14 +106,17 @@ function makeId(prefix: string): string {
 }
 
 function ConvoCalendarApp({user,initial}:{user:User,initial:FamilyWorkspaceInfo}) {
-  const [activeSection, setActiveSection] = useState<AppSection>('calendar');
+  const [activeSection, switchSection] = useState<AppSection>('calendar');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateKey());
   const [activeAlbumId, setActiveAlbumId] = useState<string | null>(null);
 
   // Theme state (defaults to system preference)
-  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
-    getStoredThemePreference(),
-  );
+  const [preferences, setPreferences] = useState(getStoredPreferences);
+  const [draft, setDraft] = useState(preferences);
+  const [saveNotice, setSaveNotice] = useState('');
+  const dirty = (Object.keys(preferences) as (keyof UserPreferences)[])
+    .some(key => preferences[key] !== draft[key]);
+  const themePreference = draft.theme;
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -135,28 +137,53 @@ function ConvoCalendarApp({user,initial}:{user:User,initial:FamilyWorkspaceInfo}
     applyThemeToDocument(effectiveTheme);
   }, [effectiveTheme]);
 
-  const handleChangeTheme = (pref: ThemePreference) => {
-    setThemePreference(pref);
-    saveThemePreference(pref);
-  };
-
-  const [preferences, setPreferences] = useState<UserPreferences>(() =>
-    getStoredPreferences(),
-  );
-
   const handleUpdatePreferences = (patch: Partial<UserPreferences>) => {
-    setPreferences((prev) => {
-      const next = { ...prev, ...patch };
-      savePreferences(next);
-      return next;
-    });
+    setDraft(prev => ({ ...prev, ...patch }));
+    setSaveNotice('');
   };
 
-  const handleResetPreferences = () => {
-    const defaults = { ...DEFAULT_PREFERENCES };
-    setPreferences(defaults);
-    savePreferences(defaults);
-    handleChangeTheme('system');
+  const handleSavePreferences = () => {
+    if (!draft.householdName.trim()) {
+      setSaveNotice('Enter a household name before saving.');
+      return;
+    }
+    const next = sanitizePreferences(draft);
+    try {
+      savePreferences(next);
+    } catch {
+      setSaveNotice('Unable to save. Allow browser storage and try again.');
+      return;
+    }
+    saveThemePreference(next.theme);
+    setPreferences(next);
+    setDraft(next);
+    setSaveNotice('Saved on this device');
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const canLeave = () => {
+    if (dirty && !window.confirm('Discard unsaved settings and leave? Cancel to keep editing.')) return false;
+    setDraft(preferences);
+    setSaveNotice('');
+    return true;
+  };
+  const setActiveSection = (next: AppSection) => {
+    if (next === activeSection) return true;
+    if (!canLeave()) return false;
+    switchSection(next);
+    return true;
+  };
+  const handleSignOut = () => {
+    if (canLeave()) void logout();
   };
 
   // Auth & Cloud Sync state
@@ -278,6 +305,7 @@ useEffect(()=>{
   const unifiedReminders = useMemo(
     () =>
       getUnifiedReminders(events, bills, medicalRecords, new Date().toISOString(), {
+        currency: preferences.currency,
         includeEvents: preferences.notifyEventAlerts,
         includeBills: preferences.notifyBillDueAlerts,
         includeMedical: preferences.notifyMedicalFollowUps,
@@ -286,13 +314,14 @@ useEffect(()=>{
       events,
       bills,
       medicalRecords,
+      preferences.currency,
       preferences.notifyEventAlerts,
       preferences.notifyBillDueAlerts,
       preferences.notifyMedicalFollowUps,
     ],
   );
 
-const handleSignOut=logout
+
   const handleRegenerateInviteCode = async () => {
     if (!user || !workspaceInfo) return;
     const updated = await regenerateFamilyInviteCode();
@@ -548,7 +577,7 @@ finalUrl=await uploadScrapbookMediaFile(familyId,albumId,itemId,file)
     source: 'event' | 'bill' | 'medical';
     targetSection: AppSection;
   }) => {
-    setActiveSection(rem.targetSection);
+    if (!setActiveSection(rem.targetSection)) return;
     if (rem.source === 'event') {
       const evId = rem.id.replace(/^rem-ev-/, '');
       const found = events.find((e) => e.id === evId);
@@ -577,7 +606,7 @@ finalUrl=await uploadScrapbookMediaFile(familyId,albumId,itemId,file)
               ConvoCalendar
             </a>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              {preferences.householdName || 'Garcia-Lin Household'}
+              {preferences.householdName || DEFAULT_PREFERENCES.householdName}
             </p>
           </div>
 
@@ -751,6 +780,7 @@ household={familyId} uid={user.uid}
 
           {workspaceInfo.isOwner && activeSection === 'bills' ? (
             <BillsView
+              currency={preferences.currency}
               bills={bills}
               onAddBill={handleAddBill}
               onMarkPaid={handleMarkBillPaid}
@@ -778,10 +808,14 @@ household={familyId} uid={user.uid}
               themePreference={themePreference}
               effectiveTheme={effectiveTheme}
               systemPrefersDark={systemPrefersDark}
-              onChangeTheme={handleChangeTheme}
-              preferences={preferences}
+              onChangeTheme={theme => handleUpdatePreferences({theme})}
+              preferences={draft}
               onUpdatePreferences={handleUpdatePreferences}
-              onResetPreferences={handleResetPreferences}
+              onResetPreferences={() => handleUpdatePreferences(DEFAULT_PREFERENCES)}
+              dirty={dirty}
+              saveNotice={saveNotice}
+              onSave={handleSavePreferences}
+              onDiscard={() => { setDraft(preferences); setSaveNotice(''); }}
               members={members}
               currentMemberName={currentMemberName}
               onChangeCurrentMember={user ? undefined : setPreviewMemberName}

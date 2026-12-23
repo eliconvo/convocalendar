@@ -1,3 +1,4 @@
+import type { Currency } from '../utils/preferences';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
@@ -24,6 +25,7 @@ import {
 } from '../utils/familyLogic';
 
 interface BillsViewProps {
+  currency: Currency;
   bills: FamilyBill[];
   onAddBill: (bill: Omit<FamilyBill, 'id' | 'authorId'>) => void;
   onEditBill?: (bill: FamilyBill) => void;
@@ -34,6 +36,7 @@ interface BillsViewProps {
 
 export const BillsView: React.FC<BillsViewProps> = ({
   bills,
+  currency,
   onAddBill,
   onEditBill,
   onDeleteBill,
@@ -140,7 +143,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
   };
 
   const handleExportCsv = () => {
-    const csvContent = billsToCsv(filteredBills);
+    const csvContent = billsToCsv(filteredBills, currency);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -209,16 +212,16 @@ export const BillsView: React.FC<BillsViewProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
           <p className="text-xs text-slate-500 dark:text-slate-400">Current Cycle Total</p>
           <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono-nums">
-            {formatCurrencyCents(summary.currentTotalCents)}
+            {formatCurrencyCents(summary.currentTotalCents, currency)}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-nums">
-            Est. {formatCurrencyCents(annualizedRunRateCents)} / yr
+            Est. {formatCurrencyCents(annualizedRunRateCents, currency)} / yr
           </p>
         </div>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
           <p className="text-xs text-slate-500 dark:text-slate-400">Previous Billing Cycle</p>
           <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono-nums">
-            {formatCurrencyCents(summary.previousTotalCents)}
+            {formatCurrencyCents(summary.previousTotalCents, currency)}
           </p>
         </div>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
@@ -239,7 +242,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
           <p className="text-xs text-slate-500 dark:text-slate-400">Remaining Unpaid</p>
           <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono-nums">
-            {formatCurrencyCents(summary.pendingCents)}
+            {formatCurrencyCents(summary.pendingCents, currency)}
           </p>
         </div>
       </div>
@@ -321,7 +324,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
               </p>
             ) : (
               filteredBills.map((bill) => {
-              const comp = computeBillComparison(bill.amountCents, bill.previousAmountCents);
+              const comp = computeBillComparison(bill.amountCents, bill.previousAmountCents, currency);
               const currPct = Math.max(4, Math.round((bill.amountCents / maxAmountForChart) * 100));
               const prevPct = Math.max(
                 4,
@@ -364,7 +367,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                         />
                       </div>
                       <span className="w-16 text-right text-[11px] font-mono-nums text-slate-800 dark:text-slate-200">
-                        {formatCurrencyCents(bill.amountCents)}
+                        {formatCurrencyCents(bill.amountCents, currency)}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -378,7 +381,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                         />
                       </div>
                       <span className="w-16 text-right text-[11px] font-mono-nums text-slate-500 dark:text-slate-400">
-                        {formatCurrencyCents(bill.previousAmountCents)}
+                        {formatCurrencyCents(bill.previousAmountCents, currency)}
                       </span>
                     </div>
                   </div>
@@ -423,7 +426,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                   </tr>
                 ) : (
                   filteredBills.map((bill) => {
-                    const comp = computeBillComparison(bill.amountCents, bill.previousAmountCents);
+                    const comp = computeBillComparison(bill.amountCents, bill.previousAmountCents, currency);
                     return (
                       <tr
                         key={bill.id}
@@ -442,7 +445,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                           {bill.dueDate}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono-nums font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {formatCurrencyCents(bill.amountCents)}
+                          {formatCurrencyCents(bill.amountCents, currency)}
                         </td>
                         <td
                           className={`py-3.5 px-4 text-right font-mono-nums text-xs whitespace-nowrap ${
@@ -620,7 +623,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                   htmlFor="bill-current-input"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Current Amount ($)
+                  Current Amount ({currency})
                 </label>
                 <input
                   id="bill-current-input"
@@ -637,7 +640,7 @@ export const BillsView: React.FC<BillsViewProps> = ({
                   htmlFor="bill-previous-input"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Previous Amount ($)
+                  Previous Amount ({currency})
                 </label>
                 <input
                   id="bill-previous-input"

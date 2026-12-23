@@ -5,6 +5,7 @@ import {
   billsToCsv,
   buildMonthGrid,
   computeBillComparison,
+  formatCurrencyCents,
   getEventDateSpanKeys,
   getTodayDateKey,
   getUnifiedReminders,
@@ -327,3 +328,24 @@ test('getTodayDateKey, getEventDateSpanKeys, and addDateCadence handle multi-day
   assert.equal(addDateCadence('2026-12-05', 'quarterly', 1), '2027-03-05');
 });
 
+
+test('currency is validated and applied consistently without converting bill amounts', () => {
+  assert.equal(DEFAULT_PREFERENCES.currency, 'PHP');
+  assert.equal(sanitizePreferences({currency: 'JPY'}).currency, 'JPY');
+  assert.equal(sanitizePreferences({currency: 'bad' as never}).currency, 'PHP');
+  assert.equal(formatCurrencyCents(123456, 'PHP'), '₱1,234.56');
+  assert.equal(formatCurrencyCents(120000, 'JPY'), '¥1,200');
+  assert.equal(formatCurrencyCents(120050, 'JPY'), '¥1,200.5');
+  assert.equal(computeBillComparison(0, 0, 'EUR').formattedDelta, '€0.00');
+  assert.match(computeBillComparison(200, 100, 'PHP').formattedDelta, /₱1\.00/);
+  const bill: FamilyBill = {
+    id: 'a', title: 'Rent', provider: 'Test', category: 'housing', amountCents: 15000,
+    previousAmountCents: 12000, dueDate: '2026-12-28', cadence: 'monthly',
+    status: 'pending', reminderDaysBefore: 5, autoPay: false, authorId: 'owner',
+  };
+  const csv = billsToCsv([bill], 'PHP');
+  assert.ok(csv.includes('Current (PHP),Previous (PHP)'));
+  assert.ok(csv.includes('150.00,120.00'));
+  const reminders = getUnifiedReminders([], [bill], [], '2026-12-23', {currency:'PHP'});
+  assert.equal(reminders[0].title, 'Rent (₱150.00)');
+});
