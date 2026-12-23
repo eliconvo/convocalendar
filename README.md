@@ -6,7 +6,7 @@ A shared calendar with email sign-in. Google Calendar is an optional file source
 
 ## Set up a preview
 
-1. Create a separate Supabase project. Run [001_households.sql](supabase/migrations/001_households.sql) once in its SQL editor. This creates household tables, access policies, invitation functions and a private media bucket.
+1. Create a separate Supabase project. Run [001_households.sql](supabase/migrations/001_households.sql) and then [002_household_access.sql](supabase/migrations/002_household_access.sql) once in its SQL editor. This creates household tables, access policies, invitation functions and a private media bucket.
 2. Enable email and password authentication, require email confirmation and configure mail delivery. Add the exact preview origin and http://localhost:3000 to the allowed redirects. Set a strong minimum password policy in Auth.
 3. Copy .env.example to .env.local. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY from the project. Never place a secret or service role key in a browser build.
 4. With Node 22.12+ run `npm install`, `npm run lint`, `npm test`, `npm run build` and `npm run dev`. For Vercel use the same two variables scoped to the preview branch, the Vite preset and dist output.

@@ -31,6 +31,7 @@ test('household isolation, owner-only records and single-use invites',async()=>{
  `)
  const users=(await db.query<{id:string}>('select id from auth.users')).rows
  await db.exec(readFileSync('supabase/migrations/001_households.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/002_household_access.sql','utf8'))
  await db.exec('set role authenticated')
  const login=async(i:number)=>db.query("select set_config('app.uid',$1,false)",[users[i].id])
  await login(0)
