@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { User } from 'firebase/auth';
+import {User,logout,uploadScrapbookMediaFile,snapshot} from './services/household';import Gate from './components/Gate'
 import {
   Bell,
   BookOpen,
@@ -15,23 +15,12 @@ import { BillsView } from './components/BillsView';
 import { CalendarView } from './components/CalendarView';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { MedicalView } from './components/MedicalView';
 import { MessagesView } from './components/MessagesView';
 import { ScrapbookView } from './components/ScrapbookView';
 import { SettingsView } from './components/SettingsView';
 import {
-  SEED_BILLS,
-  SEED_EVENTS,
-  SEED_MEDICAL,
-  SEED_MEMBERS,
-  SEED_MESSAGES,
-  SEED_SCRAPBOOKS,
-} from './data/seedData';
-import {
   addScrapbookMediaItem,
-  ensureFamilyWorkspace,
-  joinFamilyByInviteCode,
   markFamilyBillPaid,
   regenerateFamilyInviteCode,
   removeFamilyBill,
@@ -44,27 +33,13 @@ import {
   saveMedicalRecord,
   saveScrapbookAlbum,
   sendFamilyMessage,
-  subscribeFamilyBills,
-  subscribeFamilyEvents,
-  subscribeFamilyMessages,
-  subscribeFamilyProfiles,
-  subscribeMedicalRecords,
-  subscribeScrapbooks,
   updateFamilyBillDetails,
   updateFamilyEventDetails,
   updateFamilyEventFields,
   updateFamilyProfile,
   updateMedicalRecordDetails,
   updateMedicalRecordStatus,
-} from './services/familyStore';
-import {
-  getAccessToken,
-  googleSignIn,
-  initAuth,
-  logout,
-  uploadScrapbookMediaFile,
-} from './services/firebaseClient';
-import { fetchGoogleCalendarEvents, pushEventToGoogleCalendar } from './services/googleCalendar';
+} from './services/household';
 import {
   AppSection,
   FamilyBill,
@@ -86,9 +61,7 @@ import {
 } from './utils/theme';
 import {
   DEFAULT_PREFERENCES,
-  getStoredMembers,
   getStoredPreferences,
-  saveMembers,
   savePreferences,
   UserPreferences,
 } from './utils/preferences';
@@ -105,7 +78,7 @@ const NAV_ITEMS: { id: AppSection; label: string; icon: React.ComponentType<{ cl
 const SECTION_HEADINGS: Record<AppSection, { title: string; subtitle: string }> = {
   calendar: {
     title: 'Shared Family Calendar',
-    subtitle: 'Real-time schedules, reminders, and Google Calendar sync across your household.',
+    subtitle: 'Shared schedules and reminders. Import a calendar file to get started.',
   },
   scrapbooks: {
     title: 'Digital Scrapbooks',
@@ -125,7 +98,7 @@ const SECTION_HEADINGS: Record<AppSection, { title: string; subtitle: string }> 
   },
   settings: {
     title: 'Settings & Preferences',
-    subtitle: 'Manage appearance, household defaults, alert preferences, and Google sync.',
+    subtitle: 'Manage appearance, household defaults, alert preferences, and sharing.',
   },
 };
 
@@ -133,7 +106,7 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function ConvoCalendarApp() {
+function ConvoCalendarApp({user,initial}:{user:User,initial:FamilyWorkspaceInfo}) {
   const [activeSection, setActiveSection] = useState<AppSection>('calendar');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateKey());
   const [activeAlbumId, setActiveAlbumId] = useState<string | null>(null);
@@ -187,24 +160,19 @@ function ConvoCalendarApp() {
   };
 
   // Auth & Cloud Sync state
-  const [user, setUser] = useState<User | null>(null);
-  const [workspaceInfo, setWorkspaceInfo] = useState<FamilyWorkspaceInfo | null>(null);
+const [workspaceInfo,setWorkspaceInfo]=useState(initial)
   const familyId = workspaceInfo?.familyId ?? null;
-  const [isLoadingSampleFamily, setIsLoadingSampleFamily] = useState<boolean>(false);
-  const [hasGoogleToken, setHasGoogleToken] = useState<boolean>(false);
-  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<string>('');
 
   // Family workspace data
-  const [members, setMembers] = useState<FamilyPerson[]>(() => getStoredMembers(SEED_MEMBERS));
-  const [previewMemberName, setPreviewMemberName] = useState(
-    () => getStoredMembers(SEED_MEMBERS)[0]?.name || 'Elena',
-  );
-  const [events, setEvents] = useState<FamilyEvent[]>(SEED_EVENTS);
-  const [scrapbooks, setScrapbooks] = useState<ScrapbookAlbum[]>(SEED_SCRAPBOOKS);
-  const [messages, setMessages] = useState<FamilyMessage[]>(SEED_MESSAGES);
-  const [bills, setBills] = useState<FamilyBill[]>(SEED_BILLS);
-  const [medicalRecords, setMedicalRecords] = useState<MedicalRecord[]>(SEED_MEDICAL);
+const [members,setMembers]=useState<FamilyPerson[]>([])
+const [previewMemberName,setPreviewMemberName]=useState(user.displayName)
+const [events,setEvents]=useState<FamilyEvent[]>([])
+const [scrapbooks,setScrapbooks]=useState<ScrapbookAlbum[]>([])
+const [messages,setMessages]=useState<FamilyMessage[]>([])
+const [bills,setBills]=useState<FamilyBill[]>([])
+const [medicalRecords,setMedicalRecords]=useState<MedicalRecord[]>([])
+const [ready,setReady]=useState(false)
 
   const handleAddMember = (input: Omit<FamilyPerson, 'id'>) => {
     const created: FamilyPerson = {
@@ -214,7 +182,6 @@ function ConvoCalendarApp() {
     };
     setMembers((prev) => {
       const next = [...prev, created];
-      saveMembers(next);
       return next;
     });
     if (user && familyId) {
@@ -226,7 +193,6 @@ function ConvoCalendarApp() {
     const existing = members.find((m) => m.id === updated.id);
     setMembers((prev) => {
       const next = prev.map((m) => (m.id === updated.id ? updated : m));
-      saveMembers(next);
       return next;
     });
     if (user && familyId) {
@@ -278,7 +244,6 @@ function ConvoCalendarApp() {
     const target = members.find((m) => m.id === memberId);
     const remaining = members.filter((m) => m.id !== memberId);
     setMembers(remaining);
-    saveMembers(remaining);
     if (target && previewMemberName === target.name) {
       setPreviewMemberName(remaining[0]?.name || 'Family');
     }
@@ -287,71 +252,26 @@ function ConvoCalendarApp() {
     }
   };
 
-  // Google Calendar Sync confirmation & feedback
-  const [isSyncingGoogle, setIsSyncingGoogle] = useState(false);
-  const [googleSyncStatus, setGoogleSyncStatus] = useState('');
-  const [pendingGooglePushEvent, setPendingGooglePushEvent] = useState<FamilyEvent | null>(null);
-  const autoSyncedWorkspaceRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const unsub = initAuth((authUser, token) => {
-      setUser(authUser);
-      setHasGoogleToken(Boolean(token));
-      if (!authUser) {
-        setWorkspaceInfo(null);
-        autoSyncedWorkspaceRef.current = null;
-      }
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    ensureFamilyWorkspace(user)
-      .then((info) => {
-        if (active) setWorkspaceInfo(info);
-      })
-      .catch((err) => {
-        setAuthNotice(err instanceof Error ? err.message : 'Unable to load family workspace.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || !familyId) return;
-    const unsubEvents = subscribeFamilyEvents(familyId, (cloudEvents) => {
-      setEvents(cloudEvents);
-    });
-    const unsubScrapbooks = subscribeScrapbooks(familyId, (cloudAlbums) => {
-      setScrapbooks(cloudAlbums);
-    });
-    const unsubMessages = subscribeFamilyMessages(familyId, (cloudMsgs) => {
-      setMessages(cloudMsgs);
-    });
-    const unsubBills = subscribeFamilyBills(familyId, (cloudBills) => {
-      setBills(cloudBills);
-    });
-    const unsubMedical = subscribeMedicalRecords(familyId, (cloudMed) => {
-      setMedicalRecords(cloudMed);
-    });
-    const unsubProfiles = subscribeFamilyProfiles(familyId, (cloudProfiles) => {
-      if (cloudProfiles.length > 0) {
-        setMembers(cloudProfiles);
-        saveMembers(cloudProfiles);
-      }
-    });
-    return () => {
-      unsubEvents();
-      unsubScrapbooks();
-      unsubMessages();
-      unsubBills();
-      unsubMedical();
-      unsubProfiles();
-    };
-  }, [user, familyId]);
+useEffect(()=>{
+ let live=true,version=0
+ async function load(){
+ const request=++version
+ try{
+ const data=await snapshot(familyId)
+ if(!live||request!==version)return
+ setMembers(data.profile);setEvents(data.event);setMessages(data.message);setBills(data.bill);setMedicalRecords(data.medical);setScrapbooks(data.album);setReady(true)
+ }catch{if(live)setAuthNotice('Unable to refresh. Check your connection and reload before editing.')}
+ }
+ function failed(){setAuthNotice('Operation failed. Your changes may not have been saved. Reload to verify.');void load()}
+ let timer:number
+ function refresh(){clearTimeout(timer);timer=window.setTimeout(load,200)}
+ void load()
+ const poll=setInterval(()=>{if(!document.hidden)void load()},60000)
+ window.addEventListener('focus',refresh)
+ window.addEventListener('family-refresh',refresh)
+ window.addEventListener('unhandledrejection',failed)
+ return ()=>{live=false;clearInterval(poll);clearTimeout(timer);window.removeEventListener('focus',refresh);window.removeEventListener('family-refresh',refresh);window.removeEventListener('unhandledrejection',failed)}
+},[familyId])
 
   const currentMemberName = user?.displayName?.split(' ')[0] || previewMemberName;
 
@@ -372,63 +292,13 @@ function ConvoCalendarApp() {
     ],
   );
 
-  const handleGoogleSignIn = async () => {
-    setIsLoggingIn(true);
-    setAuthNotice('');
-    try {
-      const res = await googleSignIn();
-      setUser(res.user);
-      setHasGoogleToken(Boolean(res.accessToken));
-    } catch (err) {
-      setAuthNotice(err instanceof Error ? err.message : 'Google sign-in was cancelled.');
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    await logout();
-    setUser(null);
-    setWorkspaceInfo(null);
-    setHasGoogleToken(false);
-    setGoogleSyncStatus('');
-    autoSyncedWorkspaceRef.current = null;
-    setEvents(SEED_EVENTS);
-    setScrapbooks(SEED_SCRAPBOOKS);
-    setMessages(SEED_MESSAGES);
-    setBills(SEED_BILLS);
-    setMedicalRecords(SEED_MEDICAL);
-  };
-
-  const handleJoinFamilyByInviteCode = async (code: string) => {
-    if (!user) throw new Error('Sign in with Google before joining a household.');
-    const joined = await joinFamilyByInviteCode(user, code);
-    setWorkspaceInfo(joined);
-  };
-
+const handleSignOut=logout
   const handleRegenerateInviteCode = async () => {
     if (!user || !workspaceInfo) return;
-    const updated = await regenerateFamilyInviteCode(workspaceInfo, user);
+    const updated = await regenerateFamilyInviteCode();
     setWorkspaceInfo(updated);
   };
 
-  const handleLoadSampleFamily = async () => {
-    if (!user || !familyId || isLoadingSampleFamily) return;
-    setIsLoadingSampleFamily(true);
-    try {
-      for (const m of SEED_MEMBERS) await saveFamilyProfile(familyId, user.uid, m);
-      for (const ev of SEED_EVENTS) await saveFamilyEvent(familyId, user.uid, ev);
-      for (const alb of SEED_SCRAPBOOKS) {
-        await saveScrapbookAlbum(familyId, user.uid, alb);
-        for (const it of alb.items) await addScrapbookMediaItem(familyId, alb.id, user.uid, it);
-      }
-      for (const msg of SEED_MESSAGES) await sendFamilyMessage(familyId, user.uid, msg);
-      for (const b of SEED_BILLS) await saveFamilyBill(familyId, user.uid, b);
-      for (const rec of SEED_MEDICAL) await saveMedicalRecord(familyId, user.uid, rec);
-    } finally {
-      setIsLoadingSampleFamily(false);
-    }
-  };
 
   // --- Calendar Handlers ---
   const handleAddEvent = async (input: Omit<FamilyEvent, 'id' | 'authorId'>) => {
@@ -508,133 +378,6 @@ function ConvoCalendarApp() {
     }
   };
 
-  const handleGoogleSyncPull = useCallback(async () => {
-    let token = getAccessToken();
-    if (!token) {
-      try {
-        const res = await googleSignIn();
-        token = res.accessToken;
-        setHasGoogleToken(Boolean(token));
-      } catch {
-        setGoogleSyncStatus('Sign in with Google to import calendar events.');
-        return;
-      }
-    }
-    if (!token) {
-      setGoogleSyncStatus('Google Calendar permission token not available.');
-      return;
-    }
-    setIsSyncingGoogle(true);
-    setGoogleSyncStatus('');
-    try {
-      const todayKey = getTodayDateKey();
-      const startKey = addDateCadence(todayKey, 'weekly', -2);
-      const endKey = addDateCadence(todayKey, 'monthly', 2);
-      const now = new Date(`${startKey}T00:00:00Z`);
-      const end = new Date(`${endKey}T23:59:59Z`);
-      const rawItems = await fetchGoogleCalendarEvents(
-        token,
-        now.toISOString(),
-        end.toISOString(),
-      );
-      let importedCount = 0;
-      const existingGoogleIds = new Set(events.map((e) => e.googleEventId).filter(Boolean));
-      const newImports: FamilyEvent[] = [];
-      for (const item of rawItems) {
-        if (!item.id || existingGoogleIds.has(item.id)) continue;
-        const startRaw = item.start?.dateTime || item.start?.date || todayKey;
-        const endRaw = item.end?.dateTime || item.end?.date || startRaw;
-        newImports.push({
-          id: makeId('gcal'),
-          title: (item.summary || 'Google Calendar Event').slice(0, 120),
-          description: (item.description || '').slice(0, 600),
-          startIso: startRaw.slice(0, 16),
-          endIso: endRaw.slice(0, 16),
-          allDay: Boolean(item.start?.date && !item.start?.dateTime),
-          category: 'family',
-          memberNames: [currentMemberName],
-          reminderMinutes: 30,
-          status: 'upcoming',
-          googleEventId: item.id,
-          authorId: user?.uid || 'demo-owner',
-        });
-        importedCount += 1;
-      }
-      if (newImports.length > 0) {
-        setEvents((prev) => [...prev, ...newImports]);
-        if (user && familyId) {
-          for (const imp of newImports) {
-            await saveFamilyEvent(familyId, user.uid, imp);
-          }
-        }
-      }
-      setGoogleSyncStatus(
-        importedCount > 0
-          ? `Imported ${importedCount} Google Calendar event(s).`
-          : 'Google Calendar is already up to date.',
-      );
-    } catch (err) {
-      setGoogleSyncStatus(err instanceof Error ? err.message : 'Google Calendar sync failed.');
-    } finally {
-      setIsSyncingGoogle(false);
-    }
-  }, [currentMemberName, events, familyId, user]);
-
-  useEffect(() => {
-    if (
-      preferences.autoSyncGoogleCalendar &&
-      user &&
-      familyId &&
-      hasGoogleToken &&
-      autoSyncedWorkspaceRef.current !== familyId
-    ) {
-      autoSyncedWorkspaceRef.current = familyId;
-      void handleGoogleSyncPull();
-    }
-  }, [preferences.autoSyncGoogleCalendar, user, familyId, hasGoogleToken, handleGoogleSyncPull]);
-
-  const confirmPushToGoogleCalendar = async () => {
-    const targetEvent = pendingGooglePushEvent;
-    setPendingGooglePushEvent(null);
-    if (!targetEvent) return;
-
-    let token = getAccessToken();
-    if (!token) {
-      try {
-        const res = await googleSignIn();
-        token = res.accessToken;
-        setHasGoogleToken(Boolean(token));
-      } catch {
-        setGoogleSyncStatus('Google sign-in required before pushing events.');
-        return;
-      }
-    }
-    if (!token) {
-      setGoogleSyncStatus('Google Calendar access token missing.');
-      return;
-    }
-
-    setIsSyncingGoogle(true);
-    try {
-      const createdGoogleId = await pushEventToGoogleCalendar(token, targetEvent);
-      setEvents((prev) =>
-        prev.map((ev) =>
-          ev.id === targetEvent.id ? { ...ev, googleEventId: createdGoogleId } : ev,
-        ),
-      );
-      if (user && familyId) {
-        await updateFamilyEventFields(familyId, targetEvent.id, {
-          googleEventId: createdGoogleId,
-        });
-      }
-      setGoogleSyncStatus(`Pushed "${targetEvent.title}" to Google Calendar.`);
-    } catch (err) {
-      setGoogleSyncStatus(err instanceof Error ? err.message : 'Failed to push event.');
-    } finally {
-      setIsSyncingGoogle(false);
-    }
-  };
-
   // --- Scrapbook Handlers ---
   const handleCreateAlbum = async (
     input: Omit<ScrapbookAlbum, 'id' | 'authorId' | 'items'>,
@@ -660,12 +403,7 @@ function ConvoCalendarApp() {
     const itemId = makeId('item');
     let finalUrl = input.url;
     if (file && user && familyId) {
-      try {
-        finalUrl = await uploadScrapbookMediaFile(familyId, albumId, itemId, file);
-      } catch {
-        // Fall back cleanly if Cloud Storage upload fails or is not enabled on project
-        finalUrl = input.url;
-      }
+finalUrl=await uploadScrapbookMediaFile(familyId,albumId,itemId,file)
     }
     const newItem: ScrapbookItem = {
       ...input,
@@ -844,7 +582,7 @@ function ConvoCalendarApp() {
           </div>
 
           <nav aria-label="Primary sections" className="space-y-1">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter(x=>workspaceInfo.isOwner||!['medical','bills'].includes(x.id)).map((item) => {
               const Icon = item.icon;
               const isActive = activeSection === item.id;
               return (
@@ -909,12 +647,12 @@ function ConvoCalendarApp() {
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
               <Shield className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              <span>{user ? 'Cloud Sync Active' : 'Local Family Workspace'}</span>
+              <span>{user ? 'Shared household' : 'Local Family Workspace'}</span>
             </div>
             <p className="leading-relaxed">
               {user
                 ? `Signed in as ${user.email}`
-                : 'Sign in with Google to sync across devices & Google Calendar.'}
+: ''}
             </p>
           </div>
         </div>
@@ -951,24 +689,7 @@ function ConvoCalendarApp() {
                   <span>Sign Out</span>
                 </button>
               </div>
-            ) : (
-              <>
-                <div className="hidden sm:block">
-                  <GoogleSignInButton
-                    onClick={handleGoogleSignIn}
-                    disabled={isLoggingIn}
-                    label={isLoggingIn ? 'Connecting...' : 'Sign in with Google'}
-                  />
-                </div>
-                <div className="sm:hidden">
-                  <GoogleSignInButton
-                    onClick={handleGoogleSignIn}
-                    disabled={isLoggingIn}
-                    label={isLoggingIn ? '...' : 'Sign in'}
-                  />
-                </div>
-              </>
-            )}
+):null}
           </div>
         </header>
 
@@ -976,28 +697,13 @@ function ConvoCalendarApp() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <p className="text-sm text-slate-600 dark:text-slate-400">{heading.subtitle}</p>
             <div className="flex flex-wrap items-center gap-2">
-              {user &&
-              familyId &&
-              events.length === 0 &&
-              bills.length === 0 &&
-              medicalRecords.length === 0 &&
-              scrapbooks.length === 0 ? (
-                <button
-                  type="button"
-                  disabled={isLoadingSampleFamily}
-                  onClick={() => void handleLoadSampleFamily()}
-                  className="px-3 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/60 text-xs font-medium text-teal-800 dark:text-teal-300 hover:bg-teal-100 disabled:opacity-60 cursor-pointer"
-                >
-                  {isLoadingSampleFamily ? 'Loading sample...' : 'Load Sample Family'}
-                </button>
-              ) : null}
               {authNotice ? (
                 <p className="text-xs text-rose-700 dark:text-rose-400">{authNotice}</p>
               ) : null}
             </div>
           </div>
 
-          {activeSection === 'calendar' ? (
+          {!ready ? <p>Loading household…</p> : activeSection === 'calendar' ? (
             <CalendarView
               events={events}
               members={members}
@@ -1010,11 +716,7 @@ function ConvoCalendarApp() {
               onMarkCompleted={handleMarkEventCompleted}
               onDeleteEvent={handleDeleteEvent}
               onCreateScrapbookFromEvent={handleCreateScrapbookFromEvent}
-              onRequestGoogleSyncPull={handleGoogleSyncPull}
-              onRequestGoogleSyncPush={(ev) => setPendingGooglePushEvent(ev)}
-              hasGoogleToken={hasGoogleToken}
-              isSyncingGoogle={isSyncingGoogle}
-              googleSyncStatus={googleSyncStatus}
+household={familyId} uid={user.uid}
               weekStartsOn={preferences.weekStartsOn}
               timeFormat={preferences.timeFormat}
               defaultReminderMinutes={preferences.defaultReminderMinutes}
@@ -1047,7 +749,7 @@ function ConvoCalendarApp() {
             />
           ) : null}
 
-          {activeSection === 'bills' ? (
+          {workspaceInfo.isOwner && activeSection === 'bills' ? (
             <BillsView
               bills={bills}
               onAddBill={handleAddBill}
@@ -1058,7 +760,7 @@ function ConvoCalendarApp() {
             />
           ) : null}
 
-          {activeSection === 'medical' ? (
+          {workspaceInfo.isOwner && activeSection === 'medical' ? (
             <MedicalView
               records={medicalRecords}
               members={members}
@@ -1087,14 +789,8 @@ function ConvoCalendarApp() {
               onEditMember={handleEditMember}
               onDeleteMember={handleDeleteMember}
               user={user}
-              hasGoogleToken={hasGoogleToken}
-              isSyncingGoogle={isSyncingGoogle}
-              googleSyncStatus={googleSyncStatus}
-              onGoogleSignIn={handleGoogleSignIn}
               onSignOut={handleSignOut}
-              onRequestGoogleSyncPull={handleGoogleSyncPull}
               workspaceInfo={workspaceInfo}
-              onJoinFamilyByInviteCode={handleJoinFamilyByInviteCode}
               onRegenerateInviteCode={handleRegenerateInviteCode}
             />
           ) : null}
@@ -1106,7 +802,7 @@ function ConvoCalendarApp() {
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-6 h-16"
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(x=>workspaceInfo.isOwner||!['medical','bills'].includes(x.id)).map((item) => {
           const Icon = item.icon;
           const isActive = activeSection === item.id;
           return (
@@ -1127,19 +823,6 @@ function ConvoCalendarApp() {
         })}
       </nav>
 
-      {/* Explicit Confirmation Dialog for Google Calendar Write Mutation */}
-      <ConfirmDialog
-        open={Boolean(pendingGooglePushEvent)}
-        title="Add event to your Google Calendar?"
-        description={
-          pendingGooglePushEvent
-            ? `This will create "${pendingGooglePushEvent.title}" on ${pendingGooglePushEvent.startIso.slice(0, 10)} in your primary Google Calendar with a ${pendingGooglePushEvent.reminderMinutes}-minute reminder.`
-            : ''
-        }
-        confirmLabel="Sync to Google Calendar"
-        onConfirm={confirmPushToGoogleCalendar}
-        onCancel={() => setPendingGooglePushEvent(null)}
-      />
     </div>
   );
 }
@@ -1147,7 +830,7 @@ function ConvoCalendarApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <ConvoCalendarApp />
+<Gate>{(user,initial)=><ConvoCalendarApp key={user.uid} user={user} initial={initial}/>}</Gate>
     </ErrorBoundary>
   );
 }
